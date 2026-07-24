@@ -79,6 +79,29 @@ void main() {
           }));
     });
 
+    test('calls start_ready_finals_contests with exact parameters', () async {
+      final runner = _RecordingRpcRunner();
+      final repository = SupabaseFinalsRepository.withRpcRunner(
+        rpcRunner: runner.call,
+        reachability: _FakeReachability(),
+      );
+
+      await repository.startReadyContests(
+        const StartReadyFinalsContestsInput(
+          eventId: 'evt_01',
+          expectedStateVersion: 7,
+        ),
+      );
+
+      expect(
+        runner.calls.single,
+        const _RpcCall('start_ready_finals_contests', {
+          'target_event_id': 'evt_01',
+          'expected_state_version': 7,
+        }),
+      );
+    });
+
     test('calls resume_event_finals_start with exact parameters', () async {
       final runner = _RecordingRpcRunner();
       final repository = SupabaseFinalsRepository.withRpcRunner(
@@ -118,6 +141,14 @@ void main() {
           contestId: 'contest_01',
           expectedStateVersion: 1,
         ));
+      },
+      'startReadyContests': (repository) async {
+        await repository.startReadyContests(
+          const StartReadyFinalsContestsInput(
+            eventId: 'evt_01',
+            expectedStateVersion: 1,
+          ),
+        );
       },
       'resumeFinalsStart': (repository) async {
         await repository.resumeFinalsStart(const ResumeFinalsStartInput(

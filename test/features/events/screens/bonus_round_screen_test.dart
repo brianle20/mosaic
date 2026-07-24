@@ -480,6 +480,12 @@ class _FinalsRepository implements FinalsRepository {
   @override
   Future<FinalsState> startContest(StartFinalsContestInput input) =>
       throw UnimplementedError();
+
+  @override
+  Future<FinalsState> startReadyContests(
+    StartReadyFinalsContestsInput input,
+  ) =>
+      throw UnimplementedError();
 }
 
 class _TableRepository implements TableRepository {

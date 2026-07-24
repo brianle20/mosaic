@@ -29,7 +29,12 @@ enum FinalsContestType {
 
 enum FinalsContestStatus { pending, ready, active, complete, cancelled }
 
-enum FinalsActionKind { startContest, startFinalsTables, resumeFinalsStart }
+enum FinalsActionKind {
+  startContest,
+  startReadyContests,
+  startFinalsTables,
+  resumeFinalsStart,
+}
 
 enum FinalsQualificationMethod { directSeed, redemptionFinish, tiebreakWin }
 
@@ -68,6 +73,17 @@ class StartFinalsContestInput {
 
   final String contestId;
   final String? tableId;
+  final int expectedStateVersion;
+}
+
+@immutable
+class StartReadyFinalsContestsInput {
+  const StartReadyFinalsContestsInput({
+    required this.eventId,
+    required this.expectedStateVersion,
+  });
+
+  final String eventId;
   final int expectedStateVersion;
 }
 
@@ -536,6 +552,7 @@ const _contestStatusValues = {
 
 const _finalsActionKindValues = {
   'start_contest': FinalsActionKind.startContest,
+  'start_ready_finals_contests': FinalsActionKind.startReadyContests,
   'start_finals_tables': FinalsActionKind.startFinalsTables,
   'resume_finals_start': FinalsActionKind.resumeFinalsStart,
 };

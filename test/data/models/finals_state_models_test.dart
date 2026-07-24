@@ -221,6 +221,11 @@ void main() {
             'recovery_token': null,
           },
           {
+            'action': 'start_ready_finals_contests',
+            'label': 'Start Finals Tables',
+            'expected_state_version': 7,
+          },
+          {
             'action': 'start_finals_tables',
             'label': 'Start Finals Tables',
             'recovery_token': 'recovery_01',
@@ -282,6 +287,20 @@ void main() {
       expect(state.primaryAction?.kind, FinalsActionKind.startContest);
       expect(state.primaryAction?.expectedStateVersion, 7);
       expect(
+        state.allowedActions
+            .map((action) => action.kind)
+            .contains(FinalsActionKind.startReadyContests),
+        isTrue,
+      );
+      expect(
+        state.allowedActions
+            .firstWhere(
+              (action) => action.kind == FinalsActionKind.startReadyContests,
+            )
+            .expectedStateVersion,
+        7,
+      );
+      expect(
         state.primaryAction?.availableTableIds,
         const ['table_02', 'table_01'],
       );
@@ -293,13 +312,28 @@ void main() {
         state.allowedActions.map((action) => action.kind),
         const [
           FinalsActionKind.startContest,
+          FinalsActionKind.startReadyContests,
           FinalsActionKind.startFinalsTables,
           FinalsActionKind.resumeFinalsStart,
         ],
       );
       expect(state.recoveryToken, 'recovery_01');
-      expect(state.allowedActions[1].recoveryToken, state.recoveryToken);
-      expect(state.allowedActions[2].recoveryToken, state.recoveryToken);
+      expect(
+        state.allowedActions
+            .firstWhere(
+              (action) => action.kind == FinalsActionKind.startFinalsTables,
+            )
+            .recoveryToken,
+        state.recoveryToken,
+      );
+      expect(
+        state.allowedActions
+            .firstWhere(
+              (action) => action.kind == FinalsActionKind.resumeFinalsStart,
+            )
+            .recoveryToken,
+        state.recoveryToken,
+      );
       expect(state.champion?.displayName, 'Bo');
       expect(state.redemptionWinner?.resolutionMethod, 'table_score');
       expect(

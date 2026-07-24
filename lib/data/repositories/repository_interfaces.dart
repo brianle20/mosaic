@@ -328,6 +328,8 @@ abstract interface class FinalsRepository {
 
   Future<FinalsState> startContest(StartFinalsContestInput input);
 
+  Future<FinalsState> startReadyContests(StartReadyFinalsContestsInput input);
+
   Future<FinalsState> resumeFinalsStart(ResumeFinalsStartInput input);
 }
 

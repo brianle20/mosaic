@@ -377,6 +377,12 @@ class ThrowingFinalsRepository implements FinalsRepository {
       throw UnimplementedError();
 
   @override
+  Future<FinalsState> startReadyContests(
+    StartReadyFinalsContestsInput input,
+  ) =>
+      throw UnimplementedError();
+
+  @override
   Future<FinalsState> resumeFinalsStart(ResumeFinalsStartInput input) =>
       throw UnimplementedError();
 }

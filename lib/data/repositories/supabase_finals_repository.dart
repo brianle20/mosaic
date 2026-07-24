@@ -116,6 +116,22 @@ class SupabaseFinalsRepository implements FinalsRepository {
   }
 
   @override
+  Future<FinalsState> startReadyContests(
+    StartReadyFinalsContestsInput input,
+  ) async {
+    await _requireConnection();
+    final response = await _runRpc(
+      'start_ready_finals_contests',
+      {
+        'target_event_id': input.eventId,
+        'expected_state_version': input.expectedStateVersion,
+      },
+      mapNetworkFailure: true,
+    );
+    return FinalsState.fromJson(_jsonObject(response));
+  }
+
+  @override
   Future<FinalsState> resumeFinalsStart(ResumeFinalsStartInput input) async {
     await _requireConnection();
     final response = await _runRpc(
