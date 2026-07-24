@@ -648,7 +648,7 @@ begin
 end;
 $$;
 
-select plan(325);
+select plan(338);
 
 select has_table(
   'public',
@@ -5045,6 +5045,315 @@ select is(
      and bonus_round_id = test_support.finals_fixture_uuid(10, 1, 452)),
   2,
   'unrelated active table does not change the two recovered Finals sessions'
+);
+
+-- Ready Finals tables start together through one atomic bulk action.
+select test_support.create_finals_fixture(8, 501);
+update public.hand_settlements
+set amount_points = 30
+where payer_event_guest_id =
+  test_support.finals_fixture_uuid(4, 5, 501);
+
+select public.begin_event_finals(
+  test_support.finals_fixture_uuid(2, 1, 501),
+  test_support.finals_fixture_uuid(3, 2, 501),
+  test_support.finals_fixture_uuid(3, 3, 501),
+  0
+);
+
+select test_support.record_finals_resolution(
+  (
+    select id
+    from public.event_finals_contests
+    where event_id = test_support.finals_fixture_uuid(2, 1, 501)
+      and contest_type = 'direct_qualification_tiebreak'
+  ),
+  'win',
+  1
+);
+
+create temporary table bulk_start_initial_version_501
+on commit drop
+as
+select state_version
+from public.event_bonus_rounds
+where event_id = test_support.finals_fixture_uuid(2, 1, 501);
+
+select has_function(
+  'public',
+  'start_ready_finals_contests',
+  array['uuid', 'bigint']
+);
+
+select is(
+  public.get_event_finals_state(
+    test_support.finals_fixture_uuid(2, 1, 501)
+  ) -> 'allowed_actions',
+  jsonb_build_array(jsonb_build_object(
+    'action', 'start_ready_finals_contests',
+    'label', 'Start Finals Tables',
+    'expected_state_version', (
+      select state_version
+      from public.event_bonus_rounds
+      where event_id = test_support.finals_fixture_uuid(2, 1, 501)
+    )
+  )),
+  'two ready assigned Finals contests expose one bulk start action'
+);
+
+select lives_ok(
+  format(
+    'select public.start_ready_finals_contests(%L, %s)',
+    test_support.finals_fixture_uuid(2, 1, 501),
+    (
+      select state_version
+      from public.event_bonus_rounds
+      where event_id = test_support.finals_fixture_uuid(2, 1, 501)
+    )
+  ),
+  'bulk start atomically starts every ready Finals contest'
+);
+
+select is(
+  (
+    select count(*)::integer
+    from public.event_finals_contests
+    where event_id = test_support.finals_fixture_uuid(2, 1, 501)
+      and status = 'active'
+      and contest_type in ('table_of_redemption', 'table_of_champions')
+  ),
+  2,
+  'bulk start activates Redemption and Champions'
+);
+
+select ok(
+  not exists (
+    select 1
+    from public.event_finals_contests as contest
+    where contest.event_id =
+      test_support.finals_fixture_uuid(2, 1, 501)
+      and contest.status = 'active'
+      and not app_private.finals_session_matches_assignments(
+        contest.table_session_id,
+        contest.event_id,
+        contest.bonus_round_id,
+        case contest.contest_type
+          when 'table_of_redemption' then 'table_of_redemption'
+          else 'table_of_champions'
+        end,
+        contest.event_table_id,
+        (
+          select assignment_round
+          from public.table_sessions
+          where id = contest.table_session_id
+        ),
+        contest.id
+      )
+  ),
+  'every bulk-started session matches durable assignments'
+);
+
+select is(
+  (
+    select state_version
+    from public.event_bonus_rounds
+    where event_id = test_support.finals_fixture_uuid(2, 1, 501)
+  ),
+  (
+    select state_version + 2
+    from bulk_start_initial_version_501
+  ),
+  'bulk start advances state version once per started contest'
+);
+
+select ok(
+  (
+    select count(*) = 2
+    from public.audit_logs
+    where event_id = test_support.finals_fixture_uuid(2, 1, 501)
+      and action = 'start_finals_contest'
+  )
+  and exists (
+    select 1
+    from public.audit_logs
+    where event_id = test_support.finals_fixture_uuid(2, 1, 501)
+      and action = 'start_ready_finals_contests'
+  ),
+  'bulk start writes per-contest and aggregate audit records'
+);
+
+-- Any failure while creating the second session rolls back the first start too.
+select test_support.create_finals_fixture(8, 502);
+update public.hand_settlements
+set amount_points = 30
+where payer_event_guest_id =
+  test_support.finals_fixture_uuid(4, 5, 502);
+select public.begin_event_finals(
+  test_support.finals_fixture_uuid(2, 1, 502),
+  test_support.finals_fixture_uuid(3, 2, 502),
+  test_support.finals_fixture_uuid(3, 3, 502),
+  0
+);
+select test_support.record_finals_resolution(
+  (
+    select id
+    from public.event_finals_contests
+    where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+      and contest_type = 'direct_qualification_tiebreak'
+  ),
+  'win',
+  1
+);
+
+create function pg_temp.fail_champions_bulk_start()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.finals_contest_id = (
+    select id
+    from public.event_finals_contests
+    where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+      and contest_type = 'table_of_champions'
+  ) then
+    raise exception 'forced second contest failure'
+      using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger force_champions_bulk_start_failure
+before insert on public.table_sessions
+for each row execute function pg_temp.fail_champions_bulk_start();
+
+select throws_ok(
+  format(
+    'select public.start_ready_finals_contests(%L, %s)',
+    test_support.finals_fixture_uuid(2, 1, 502),
+    (
+      select state_version
+      from public.event_bonus_rounds
+      where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+    )
+  ),
+  'P0001',
+  'forced second contest failure',
+  'second contest failure escapes the bulk RPC'
+);
+
+select ok(
+  (
+    select count(*) = 2
+    from public.event_finals_contests
+    where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+      and status = 'ready'
+      and contest_type in ('table_of_redemption', 'table_of_champions')
+  )
+  and not exists (
+    select 1
+    from public.table_sessions
+    where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+      and finals_contest_id in (
+        select id
+        from public.event_finals_contests
+        where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+          and contest_type in ('table_of_redemption', 'table_of_champions')
+      )
+  )
+  and not exists (
+    select 1
+    from public.audit_logs
+    where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+      and action in (
+        'start_finals_contest',
+        'start_ready_finals_contests'
+      )
+  ),
+  'second contest failure rolls back sessions, contests, and audits'
+);
+
+drop trigger force_champions_bulk_start_failure on public.table_sessions;
+
+-- Bulk start protects current state and falls back to individual actions when needed.
+select test_support.create_finals_fixture(8, 503);
+update public.hand_settlements
+set amount_points = 30
+where payer_event_guest_id =
+  test_support.finals_fixture_uuid(4, 5, 503);
+select public.begin_event_finals(
+  test_support.finals_fixture_uuid(2, 1, 503),
+  test_support.finals_fixture_uuid(3, 2, 503),
+  test_support.finals_fixture_uuid(3, 3, 503),
+  0
+);
+select test_support.record_finals_resolution(
+  (
+    select id
+    from public.event_finals_contests
+    where event_id = test_support.finals_fixture_uuid(2, 1, 503)
+      and contest_type = 'direct_qualification_tiebreak'
+  ),
+  'win',
+  1
+);
+
+select throws_ok(
+  format(
+    'select public.start_ready_finals_contests(%L, -1)',
+    test_support.finals_fixture_uuid(2, 1, 503)
+  ),
+  'P0001',
+  'Finals changed since this screen was loaded. Refresh and try again.',
+  'bulk start rejects a stale Finals version'
+);
+
+select ok(
+  (
+    select count(*) = 2
+    from public.event_finals_contests
+    where event_id = test_support.finals_fixture_uuid(2, 1, 503)
+      and status = 'ready'
+  ),
+  'stale bulk start makes no contest changes'
+);
+
+select throws_ok(
+  format(
+    'select set_config(''request.jwt.claim.sub'', %L, true); '
+    || 'select public.start_ready_finals_contests(%L, %s)',
+    test_support.finals_fixture_uuid(4, 8, 503),
+    test_support.finals_fixture_uuid(2, 1, 503),
+    (
+      select state_version
+      from public.event_bonus_rounds
+      where event_id = test_support.finals_fixture_uuid(2, 1, 503)
+    )
+  ),
+  'P0001',
+  'Finals event not found for current operator.',
+  'bulk start rejects an unauthorized caller'
+);
+
+select set_config(
+  'request.jwt.claim.sub',
+  test_support.finals_fixture_uuid(1, 1, 503)::text,
+  true
+);
+
+update public.event_finals_contests
+set event_table_id = test_support.finals_fixture_uuid(3, 2, 503)
+where event_id = test_support.finals_fixture_uuid(2, 1, 503)
+  and contest_type = 'table_of_redemption';
+
+select is(
+  jsonb_array_length(
+    public.get_event_finals_state(
+      test_support.finals_fixture_uuid(2, 1, 503)
+    ) -> 'allowed_actions'
+  ),
+  2,
+  'shared assigned table preserves two individual fallback actions'
 );
 
 select * from finish();
