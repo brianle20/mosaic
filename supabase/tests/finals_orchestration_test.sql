@@ -5216,6 +5216,20 @@ begin
     where event_id = test_support.finals_fixture_uuid(2, 1, 502)
       and contest_type = 'table_of_champions'
   ) then
+    if not exists (
+      select 1
+      from public.table_sessions
+      where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+        and finals_contest_id = (
+          select id
+          from public.event_finals_contests
+          where event_id = test_support.finals_fixture_uuid(2, 1, 502)
+            and contest_type = 'table_of_redemption'
+        )
+    ) then
+      raise exception 'Champions bulk start attempted before Redemption'
+        using errcode = 'P0001';
+    end if;
     raise exception 'forced second contest failure'
       using errcode = 'P0001';
   end if;
@@ -5347,13 +5361,26 @@ where event_id = test_support.finals_fixture_uuid(2, 1, 503)
   and contest_type = 'table_of_redemption';
 
 select is(
-  jsonb_array_length(
-    public.get_event_finals_state(
-      test_support.finals_fixture_uuid(2, 1, 503)
-    ) -> 'allowed_actions'
+  (
+    select jsonb_array_length(finals.allowed_actions) = 2
+      and not exists (
+        select 1
+        from jsonb_array_elements(finals.allowed_actions) as action
+        where action ->> 'action' = 'start_ready_finals_contests'
+      )
+      and not exists (
+        select 1
+        from jsonb_array_elements(finals.allowed_actions) as action
+        where action ->> 'action' <> 'start_contest'
+      )
+    from (
+      select public.get_event_finals_state(
+        test_support.finals_fixture_uuid(2, 1, 503)
+      ) -> 'allowed_actions' as allowed_actions
+    ) as finals
   ),
-  2,
-  'shared assigned table preserves two individual fallback actions'
+  true,
+  'shared assigned table preserves exactly two individual fallback actions'
 );
 
 select * from finish();
