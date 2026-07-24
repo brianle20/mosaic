@@ -332,8 +332,10 @@ class _FakeFinalsRepository extends ThrowingFinalsRepository {
   int loadCount = 0;
   int resumeCount = 0;
   int startContestCount = 0;
+  int startReadyCount = 0;
   ResumeFinalsStartInput? lastResumeInput;
   StartFinalsContestInput? lastContestInput;
+  StartReadyFinalsContestsInput? lastReadyInput;
 
   @override
   Future<FinalsState> loadFinalsState(String eventId) async {
@@ -354,6 +356,16 @@ class _FakeFinalsRepository extends ThrowingFinalsRepository {
   Future<FinalsState> startContest(StartFinalsContestInput input) async {
     startContestCount += 1;
     lastContestInput = input;
+    if (actionError case final error?) throw error;
+    return actionCompleter == null ? state : actionCompleter!.future;
+  }
+
+  @override
+  Future<FinalsState> startReadyContests(
+    StartReadyFinalsContestsInput input,
+  ) async {
+    startReadyCount += 1;
+    lastReadyInput = input;
     if (actionError case final error?) throw error;
     return actionCompleter == null ? state : actionCompleter!.future;
   }
@@ -395,6 +407,32 @@ void main() {
       expect(repository.resumeCount, 1);
       expect(
           repository.lastResumeInput?.recoveryToken, 'recovery-token-from-sql');
+    });
+
+    test('bulk action dispatches one atomic ready-contest command', () async {
+      const action = FinalsAction(
+        kind: FinalsActionKind.startReadyContests,
+        label: 'Start Finals Tables',
+        expectedStateVersion: 7,
+      );
+      final repository = _FakeFinalsRepository(
+        _finalsState(actions: const [action]),
+      )..actionCompleter = Completer<FinalsState>();
+      final controller = _finalsController(repository);
+      await controller.load('evt_01');
+
+      final first = controller.executeFinalsAction(action);
+      final second = controller.executeFinalsAction(action);
+
+      expect(identical(first, second), isTrue);
+      expect(repository.startReadyCount, 1);
+      expect(repository.lastReadyInput?.eventId, 'evt_01');
+      expect(repository.lastReadyInput?.expectedStateVersion, 7);
+      expect(repository.startContestCount, 0);
+      expect(repository.resumeCount, 0);
+
+      repository.actionCompleter!.complete(repository.state);
+      await first;
     });
 
     test('loads the exact legacy recovery action and summary', () async {

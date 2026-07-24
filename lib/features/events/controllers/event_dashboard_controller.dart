@@ -401,6 +401,13 @@ class EventDashboardController extends ChangeNotifier {
               recoveryToken: action.recoveryToken!,
             ),
           ),
+        FinalsActionKind.startReadyContests =>
+          await finalsRepository.startReadyContests(
+            StartReadyFinalsContestsInput(
+              eventId: _eventIdForFinalsAction(),
+              expectedStateVersion: action.expectedStateVersion!,
+            ),
+          ),
         FinalsActionKind.startContest => await finalsRepository.startContest(
             StartFinalsContestInput(
               contestId: action.contestId!,
