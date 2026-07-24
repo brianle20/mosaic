@@ -1575,15 +1575,39 @@ select lives_ok(
 );
 select is(
   (
-    select count(*)::integer
-    from public.event_finals_contest_participants as participant
-    join public.event_finals_contests as contest on contest.id = participant.contest_id
+    select (
+      select string_agg(
+        participant.entry_seed || ':' || participant.seat_index,
+        ',' order by participant.entry_seed
+      )
+      from public.event_finals_contest_participants as participant
+      where participant.contest_id = contest.id
+    ) || '|' || (
+      select string_agg(
+        assignment.seed_rank || ':' || assignment.seat_index,
+        ',' order by assignment.seed_rank
+      )
+      from public.event_seating_assignments as assignment
+      where assignment.finals_contest_id = contest.id
+        and assignment.status = 'active'
+    ) || '|' || (
+      select string_agg(
+        snapshot.seed_rank || ':' || seat.seat_index,
+        ',' order by snapshot.seed_rank
+      )
+      from public.table_session_seats as seat
+      join public.event_finals_eligible_snapshot as snapshot
+        on snapshot.bonus_round_id = contest.bonus_round_id
+        and snapshot.event_guest_id = seat.event_guest_id
+      where seat.table_session_id = contest.table_session_id
+    )
+    from public.event_finals_contests as contest
     where contest.event_id = test_support.finals_fixture_uuid(2, 1, 112)
       and contest.contest_type = 'direct_qualification_tiebreak'
       and contest.status = 'active'
   ),
-  2,
-  'direct-cutoff tiebreak contains only the tied players'
+  '4:0,5:1,6:2,7:3|4:0,5:1,6:2,7:3|4:0,5:1,6:2,7:3',
+  'direct-cutoff tiebreak fills participants, assignments, and seats'
 );
 select is(
   (
@@ -2049,8 +2073,8 @@ select is(
     where contest.event_id = test_support.finals_fixture_uuid(2, 1, 123)
       and contest.contest_type = 'direct_qualification_tiebreak'
   ),
-  3,
-  'three-player cutoff tiebreak retains all three tied players'
+  4,
+  'three-player cutoff tiebreak adds the next seed to fill the table'
 );
 
 select test_support.create_finals_fixture(8, 124);
