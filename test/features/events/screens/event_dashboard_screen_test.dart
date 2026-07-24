@@ -403,6 +403,7 @@ class _FinalsRepository extends ThrowingFinalsRepository {
   Object? actionError;
   int loadCount = 0;
   int resumeCount = 0;
+  int startReadyCount = 0;
   int startContestCount = 0;
 
   @override
@@ -415,6 +416,15 @@ class _FinalsRepository extends ThrowingFinalsRepository {
   @override
   Future<FinalsState> resumeFinalsStart(ResumeFinalsStartInput input) async {
     resumeCount += 1;
+    if (actionError case final error?) throw error;
+    return state = actionResult ?? state;
+  }
+
+  @override
+  Future<FinalsState> startReadyContests(
+    StartReadyFinalsContestsInput input,
+  ) async {
+    startReadyCount += 1;
     if (actionError case final error?) throw error;
     return state = actionResult ?? state;
   }
@@ -1027,6 +1037,7 @@ FinalsState _finalsState({
   String? recoveryToken,
   FinalsResult? champion,
   FinalsResult? redemptionWinner,
+  List<FinalsSessionReference> sessions = const [],
 }) {
   return FinalsState(
     flowVersion: status == FinalsOverallStatus.notStarted
@@ -1044,7 +1055,7 @@ FinalsState _finalsState({
     recoveryToken: recoveryToken,
     champion: champion,
     redemptionWinner: redemptionWinner,
-    sessions: const [],
+    sessions: sessions,
   );
 }
 
@@ -3338,6 +3349,56 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.startContestCount, 1);
+      expect(openedTables?.scoringPhase, EventScoringPhase.bonus);
+    });
+
+    testWidgets('atomic bulk start opens Finals Tables', (tester) async {
+      const action = FinalsAction(
+        kind: FinalsActionKind.startReadyContests,
+        label: 'Start Finals Tables',
+        expectedStateVersion: 7,
+      );
+      final repository = _FinalsRepository(
+        _finalsState(actions: const [action]),
+        actionResult: _finalsState(
+          sessions: const [
+            FinalsSessionReference(
+              id: 'session_redemption',
+              bonusTableRole: 'table_of_redemption',
+              tableLabel: 'Table 2',
+              status: 'active',
+              startedAt: null,
+            ),
+            FinalsSessionReference(
+              id: 'session_champions',
+              bonusTableRole: 'table_of_champions',
+              tableLabel: 'Table 1',
+              status: 'active',
+              startedAt: null,
+            ),
+          ],
+        ),
+      );
+      TablesOverviewArgs? openedTables;
+
+      await _pumpFinalsDashboard(
+        tester,
+        repository: repository,
+        onGenerateRoute: (settings) {
+          if (settings.name == AppRouter.tablesOverviewRoute) {
+            openedTables = settings.arguments! as TablesOverviewArgs;
+            return MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('Opened Tables')),
+            );
+          }
+          return null;
+        },
+      );
+
+      await tester.tap(find.text('Start Finals Tables'));
+      await tester.pumpAndSettle();
+
+      expect(repository.startReadyCount, 1);
       expect(openedTables?.scoringPhase, EventScoringPhase.bonus);
     });
 

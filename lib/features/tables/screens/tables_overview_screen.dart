@@ -374,24 +374,25 @@ class _TablesOverviewScreenState extends State<TablesOverviewScreen> {
   }
 
   Widget _buildFinalsOverview(FinalsOverviewSummary summary) {
-    final recoveryAction = _controller.primaryFinalsAction;
-    final showRecoveryAction = recoveryAction != null &&
-        (recoveryAction.kind == FinalsActionKind.startFinalsTables ||
-            recoveryAction.kind == FinalsActionKind.resumeFinalsStart);
+    final primaryAction = _controller.primaryFinalsAction;
+    final showTopLevelAction = primaryAction != null &&
+        (primaryAction.kind == FinalsActionKind.startReadyContests ||
+            primaryAction.kind == FinalsActionKind.startFinalsTables ||
+            primaryAction.kind == FinalsActionKind.resumeFinalsStart);
     final inProgress = summary.activeCount;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showRecoveryAction &&
+        if (showTopLevelAction &&
             !widget.readOnly &&
             widget.canManageTables) ...[
           FilledButton.icon(
             onPressed: _controller.isExecutingFinalsAction
                 ? null
-                : () => _controller.executeFinalsAction(recoveryAction),
+                : () => _controller.executeFinalsAction(primaryAction),
             icon: const Icon(Icons.play_arrow),
-            label: Text(recoveryAction.label),
+            label: Text(primaryAction.label),
           ),
           const SizedBox(height: 12),
         ],

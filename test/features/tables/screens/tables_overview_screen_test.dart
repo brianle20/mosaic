@@ -370,6 +370,7 @@ class _FakeFinalsRepository extends ThrowingFinalsRepository {
 
   FinalsState state;
   int resumeCount = 0;
+  int startReadyCount = 0;
   int startContestCount = 0;
   StartFinalsContestInput? lastContestInput;
 
@@ -379,6 +380,14 @@ class _FakeFinalsRepository extends ThrowingFinalsRepository {
   @override
   Future<FinalsState> resumeFinalsStart(ResumeFinalsStartInput input) async {
     resumeCount += 1;
+    return state;
+  }
+
+  @override
+  Future<FinalsState> startReadyContests(
+    StartReadyFinalsContestsInput input,
+  ) async {
+    startReadyCount += 1;
     return state;
   }
 
@@ -446,6 +455,66 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(finalsRepository.resumeCount, 1);
+  });
+
+  testWidgets('orchestrated bulk action replaces ready contest start buttons',
+      (tester) async {
+    const action = FinalsAction(
+      kind: FinalsActionKind.startReadyContests,
+      label: 'Start Finals Tables',
+      expectedStateVersion: 7,
+    );
+    final repository = _FakeFinalsRepository(
+      _widgetFinalsState(
+        flowVersion: FinalsFlowVersion.orchestrated,
+        stateVersion: 7,
+        status: FinalsOverallStatus.active,
+        recoveryToken: null,
+        actions: const [action],
+        contests: [
+          _widgetContest(
+            id: 'redemption',
+            title: 'Table of Redemption',
+            tableLabel: 'Table 2',
+          ),
+          _widgetContest(
+            id: 'champions',
+            title: 'Table of Champions',
+            tableLabel: 'Table 1',
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TablesOverviewScreen(
+          eventId: 'evt_01',
+          eventTitle: 'Friday Night Mahjong',
+          scoringOpen: true,
+          scoringPhase: EventScoringPhase.bonus,
+          tableRepository: _FakeTableRepository([
+            _table('tbl_01', 'Table 1'),
+            _table('tbl_02', 'Table 2'),
+          ]),
+          sessionRepository: _FakeSessionRepository(sessions: const []),
+          guestRepository: _FakeGuestRepository(const []),
+          finalsRepository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.widgetWithText(FilledButton, 'Start Finals Tables'),
+      findsOneWidget,
+    );
+    expect(find.text('Start Table of Redemption'), findsNothing);
+    expect(find.text('Start Table of Champions'), findsNothing);
+
+    await tester.tap(find.text('Start Finals Tables'));
+    await tester.pumpAndSettle();
+    expect(repository.startReadyCount, 1);
   });
 
   testWidgets('renders blocked, ready, active, and completed contest states',
@@ -2740,12 +2809,15 @@ FinalsState _widgetFinalsState({
   List<FinalsAction> actions = const [],
   List<FinalsContest> contests = const [],
   FinalsOverallStatus status = FinalsOverallStatus.recoverableMissingSessions,
+  FinalsFlowVersion flowVersion = FinalsFlowVersion.legacy,
+  int stateVersion = 0,
   String? blockingReason,
+  String? recoveryToken = 'recovery-token',
   FinalsResult? champion,
 }) {
   return FinalsState(
-    flowVersion: FinalsFlowVersion.legacy,
-    stateVersion: 0,
+    flowVersion: flowVersion,
+    stateVersion: stateVersion,
     format: FinalsFormat.parallelFinals,
     overallStatus: status,
     eligiblePlayerCount: 8,
@@ -2753,7 +2825,7 @@ FinalsState _widgetFinalsState({
     contests: contests,
     allowedActions: actions,
     blockingReason: blockingReason,
-    recoveryToken: 'recovery-token',
+    recoveryToken: recoveryToken,
     champion: champion,
     redemptionWinner: null,
     sessions: const [],
