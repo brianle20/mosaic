@@ -1099,29 +1099,12 @@ insert into public.event_finals_contests (
 select is(
   public.get_event_finals_state(test_support.finals_fixture_uuid(2, 1, 4))
     -> 'allowed_actions',
-  jsonb_build_array(
-    jsonb_build_object(
-      'action', 'start_contest', 'label', 'Start Table of Redemption',
-      'contest_id', test_support.finals_fixture_uuid(11, 1, 4),
-      'table_id', test_support.finals_fixture_uuid(3, 3, 4),
-      'available_table_ids', jsonb_build_array(
-        test_support.finals_fixture_uuid(3, 2, 4),
-        test_support.finals_fixture_uuid(3, 3, 4)
-      ),
-      'expected_state_version', 9
-    ),
-    jsonb_build_object(
-      'action', 'start_contest', 'label', 'Start Table of Champions',
-      'contest_id', test_support.finals_fixture_uuid(11, 2, 4),
-      'table_id', test_support.finals_fixture_uuid(3, 2, 4),
-      'available_table_ids', jsonb_build_array(
-        test_support.finals_fixture_uuid(3, 2, 4),
-        test_support.finals_fixture_uuid(3, 3, 4)
-      ),
-      'expected_state_version', 9
-    )
-  ),
-  'every ready contest is exposed in deterministic sequence order'
+  jsonb_build_array(jsonb_build_object(
+    'action', 'start_ready_finals_contests',
+    'label', 'Start Finals Tables',
+    'expected_state_version', 9
+  )),
+  'ready contests on distinct assigned tables expose one bulk start action'
 );
 
 select test_support.create_finals_fixture(4, 411);
@@ -2889,8 +2872,8 @@ select ok(
 select is(
   public.get_event_finals_state(test_support.finals_fixture_uuid(2, 1, 218))
     #>> '{allowed_actions,0,label}',
-  'Start Table of Redemption',
-  'direct-cutoff resolution exposes the ready Redemption start action'
+  'Start Finals Tables',
+  'direct-cutoff resolution exposes the ready Finals bulk start action'
 );
 select ok(
   (select count(*) = 4 from public.event_finals_champions_slots as slot
