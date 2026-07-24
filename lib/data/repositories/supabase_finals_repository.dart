@@ -206,6 +206,10 @@ Map<String, dynamic> _jsonObject(Object? response) {
 }
 
 const _hostSafeMessages = <String>{
+  'At least two Finals tables must be ready to start together.',
+  'Ready Finals contests must use different assigned tables.',
+  'An assigned Finals table is not available.',
+  'An assigned Finals table is already in use.',
   'At least 2 prize-eligible players are required for Finals.',
   'End active or paused tournament sessions before beginning Finals.',
   'Event must be active and open for bonus scoring.',

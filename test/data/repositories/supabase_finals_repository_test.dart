@@ -219,6 +219,35 @@ void main() {
   });
 
   group('SupabaseFinalsRepository error boundary', () {
+    for (final message in _atomicBulkStartHostSafeMessages) {
+      test('startReadyContests preserves approved P0001 message: $message',
+          () async {
+        final repository = SupabaseFinalsRepository.withRpcRunner(
+          rpcRunner: (_, __) => throw PostgrestException(
+            message: message,
+            code: 'P0001',
+            details:
+                'rpc=start_ready_finals_contests event_id=private-event-id',
+          ),
+          reachability: _FakeReachability(),
+        );
+
+        await expectLater(
+          repository.startReadyContests(
+            const StartReadyFinalsContestsInput(
+              eventId: 'evt_01',
+              expectedStateVersion: 7,
+            ),
+          ),
+          throwsA(isA<FinalsCommandException>().having(
+            (error) => error.message,
+            'message',
+            message,
+          )),
+        );
+      });
+    }
+
     for (final message in _approvedHostSafeMessages) {
       test('preserves approved P0001 message: $message', () async {
         final repository = SupabaseFinalsRepository.withRpcRunner(
@@ -370,6 +399,7 @@ const _stateJson = <String, dynamic>{
 };
 
 const _approvedHostSafeMessages = <String>{
+  ..._atomicBulkStartHostSafeMessages,
   'At least 2 prize-eligible players are required for Finals.',
   'End active or paused tournament sessions before beginning Finals.',
   'Event must be active and open for bonus scoring.',
@@ -399,4 +429,11 @@ const _approvedHostSafeMessages = <String>{
   'A Finals player is already playing at another table.',
   'All Finals players must be checked in before starting.',
   'A second ready table is required for Table of Redemption.',
+};
+
+const _atomicBulkStartHostSafeMessages = <String>{
+  'At least two Finals tables must be ready to start together.',
+  'Ready Finals contests must use different assigned tables.',
+  'An assigned Finals table is not available.',
+  'An assigned Finals table is already in use.',
 };

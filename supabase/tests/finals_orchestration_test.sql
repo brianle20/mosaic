@@ -5188,6 +5188,64 @@ select test_support.record_finals_resolution(
   1
 );
 
+create temporary view bulk_start_rollback_state_502 as
+select
+  root.state_version,
+  (
+    select coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'id', assignment.id,
+          'contest_id', assignment.finals_contest_id,
+          'table_id', assignment.event_table_id,
+          'guest_id', assignment.event_guest_id,
+          'seat_index', assignment.seat_index,
+          'assignment_round', assignment.assignment_round,
+          'status', assignment.status,
+          'role', assignment.bonus_table_role,
+          'seed_rank', assignment.seed_rank
+        )
+        order by assignment.assignment_round,
+          assignment.finals_contest_id,
+          assignment.seat_index,
+          assignment.event_guest_id
+      ),
+      '[]'::jsonb
+    )
+    from public.event_seating_assignments as assignment
+    where assignment.bonus_round_id = root.id
+  ) as seating_assignment_topology,
+  (
+    select coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'session_id', session.id,
+          'contest_id', session.finals_contest_id,
+          'table_id', session.event_table_id,
+          'assignment_round', session.assignment_round,
+          'session_status', session.status,
+          'seat_index', seat.seat_index,
+          'initial_wind', seat.initial_wind,
+          'guest_id', seat.event_guest_id
+        )
+        order by session.id, seat.seat_index, seat.event_guest_id
+      ),
+      '[]'::jsonb
+    )
+    from public.table_sessions as session
+    join public.table_session_seats as seat
+      on seat.table_session_id = session.id
+    where session.bonus_round_id = root.id
+  ) as session_seat_topology
+from public.event_bonus_rounds as root
+where root.event_id = test_support.finals_fixture_uuid(2, 1, 502);
+
+create temporary table bulk_start_rollback_snapshot_502
+on commit drop
+as
+select *
+from bulk_start_rollback_state_502;
+
 create function pg_temp.fail_champions_bulk_start()
 returns trigger
 language plpgsql
@@ -5258,6 +5316,27 @@ select ok(
           and contest_type in ('table_of_redemption', 'table_of_champions')
       )
   )
+  and (
+    select state_version
+    from bulk_start_rollback_state_502
+  ) is not distinct from (
+    select state_version
+    from bulk_start_rollback_snapshot_502
+  )
+  and (
+    select seating_assignment_topology
+    from bulk_start_rollback_state_502
+  ) is not distinct from (
+    select seating_assignment_topology
+    from bulk_start_rollback_snapshot_502
+  )
+  and (
+    select session_seat_topology
+    from bulk_start_rollback_state_502
+  ) is not distinct from (
+    select session_seat_topology
+    from bulk_start_rollback_snapshot_502
+  )
   and not exists (
     select 1
     from public.audit_logs
@@ -5267,7 +5346,7 @@ select ok(
         'start_ready_finals_contests'
       )
   ),
-  'second contest failure rolls back sessions, contests, and audits'
+  'second contest failure restores state, seating, sessions, contests, and audits'
 );
 
 drop trigger force_champions_bulk_start_failure on public.table_sessions;
