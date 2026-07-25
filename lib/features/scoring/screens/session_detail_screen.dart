@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mosaic/core/widgets/async_body.dart';
 import 'package:mosaic/data/models/event_models.dart';
 import 'package:mosaic/data/models/scoring_models.dart';
+import 'package:mosaic/data/models/seating_assignment_models.dart';
 import 'package:mosaic/data/models/session_models.dart';
 import 'package:mosaic/data/offline/offline_recovery_scope.dart';
 import 'package:mosaic/data/repositories/repository_interfaces.dart';
@@ -100,27 +101,47 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   Future<void> _showEndSessionDialog() async {
     final formKey = GlobalKey<FormState>();
     final reasonController = TextEditingController();
+    final resolvesFinals =
+        _resolvesStandardFinals(_controller.detail?.session.bonusTableRole);
 
     try {
       final shouldSubmit = await showDialog<bool>(
             context: context,
             builder: (context) {
               return AlertDialog(
-                title: const Text('End Session Early'),
+                title: Text(
+                  resolvesFinals
+                      ? 'End & Resolve Finals Table'
+                      : 'End Session Early',
+                ),
                 content: Form(
                   key: formKey,
-                  child: TextFormField(
-                    controller: reasonController,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Reason',
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Reason is required.';
-                      }
-                      return null;
-                    },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (resolvesFinals) ...[
+                        const Text(
+                          'Final standings will be resolved from the current '
+                          'points. A tie will create the required Finals '
+                          'tiebreak.',
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      TextFormField(
+                        controller: reasonController,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Reason',
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Reason is required.';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 actions: [
@@ -134,7 +155,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                         Navigator.of(context).pop(true);
                       }
                     },
-                    child: const Text('End Session'),
+                    child: Text(
+                      resolvesFinals ? 'End & Resolve' : 'End Session',
+                    ),
                   ),
                 ],
               );
@@ -243,6 +266,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                               detail.session.status == SessionStatus.paused
                           ? _showEndSessionDialog
                           : null,
+                      endActionLabel: _resolvesStandardFinals(
+                        detail.session.bonusTableRole,
+                      )
+                          ? 'End & Resolve'
+                          : 'End',
                     ),
                     const SizedBox(height: 16),
                     _SeatGrid(seats: viewModel.seats),
@@ -438,6 +466,7 @@ class _SessionSummarySurface extends StatelessWidget {
     required this.onPause,
     required this.onResume,
     required this.onEnd,
+    required this.endActionLabel,
   });
 
   final SessionDetailViewModel viewModel;
@@ -449,6 +478,7 @@ class _SessionSummarySurface extends StatelessWidget {
   final VoidCallback? onPause;
   final VoidCallback? onResume;
   final VoidCallback? onEnd;
+  final String endActionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -503,7 +533,7 @@ class _SessionSummarySurface extends StatelessWidget {
                 if (onEnd != null)
                   OutlinedButton(
                     onPressed: isSubmitting ? null : onEnd,
-                    child: const Text('End'),
+                    child: Text(endActionLabel),
                   ),
               ],
             ),
@@ -512,6 +542,11 @@ class _SessionSummarySurface extends StatelessWidget {
       ),
     );
   }
+}
+
+bool _resolvesStandardFinals(BonusTableRole? role) {
+  return role == BonusTableRole.tableOfChampions ||
+      role == BonusTableRole.tableOfRedemption;
 }
 
 class _SeatGrid extends StatelessWidget {

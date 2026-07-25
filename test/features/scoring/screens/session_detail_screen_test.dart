@@ -201,11 +201,14 @@ class _FakeSessionRepository
     required String reason,
   }) async {
     endedReason = reason;
+    final resolvesFinals =
+        detail.session.bonusTableRole == BonusTableRole.tableOfChampions ||
+            detail.session.bonusTableRole == BonusTableRole.tableOfRedemption;
     detail = SessionDetailRecord.fromJson({
       ...detail.toJson(),
       'session': {
         ...detail.session.toJson(),
-        'status': 'ended_early',
+        'status': resolvesFinals ? 'completed' : 'ended_early',
         'ended_at': '2026-04-24T20:00:00-07:00',
         'ended_by_user_id': 'usr_01',
         'end_reason': reason,
@@ -359,6 +362,7 @@ SessionDetailRecord _buildDetail(
   EventScoringPhase scoringPhase = EventScoringPhase.qualification,
   int? assignmentRound,
   int currentDealerSeatIndex = 1,
+  BonusTableRole? bonusTableRole,
   List<Map<String, Object?>>? hands,
 }) {
   return SessionDetailRecord.fromJson({
@@ -379,6 +383,14 @@ SessionDetailRecord _buildDetail(
         SessionStatus.aborted => 'aborted',
       },
       'scoring_phase': eventScoringPhaseToJson(scoringPhase),
+      'bonus_table_role': switch (bonusTableRole) {
+        BonusTableRole.tableOfChampions => 'table_of_champions',
+        BonusTableRole.tableOfRedemption => 'table_of_redemption',
+        BonusTableRole.tableOfChampionsSuddenDeath =>
+          'table_of_champions_sudden_death',
+        BonusTableRole.tableOfChampionsPlayIn => 'table_of_champions_play_in',
+        null => null,
+      },
       'assignment_round': assignmentRound,
       'initial_east_seat_index': 0,
       'current_dealer_seat_index': currentDealerSeatIndex,
@@ -1288,6 +1300,56 @@ void main() {
     expect(find.text('Ended Early'), findsOneWidget);
     expect(find.text('Ended early: Venue closing'), findsOneWidget);
     expect(find.text('Record Hand'), findsNothing);
+  });
+
+  testWidgets('standard Finals table end action explains atomic resolution',
+      (tester) async {
+    final sessionRepository = _FakeSessionRepository(
+      detail: _buildDetail(
+        SessionStatus.active,
+        scoringPhase: EventScoringPhase.bonus,
+        bonusTableRole: BonusTableRole.tableOfChampions,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SessionDetailScreen(
+          eventId: 'evt_01',
+          sessionId: 'ses_01',
+          guestRepository: _FakeGuestRepository(),
+          sessionRepository: sessionRepository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('End & Resolve'), findsOneWidget);
+    expect(find.text('End'), findsNothing);
+
+    await tester.tap(find.text('End & Resolve'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('End & Resolve Finals Table'), findsOneWidget);
+    expect(
+      find.text(
+        'Final standings will be resolved from the current points. '
+        'A tie will create the required Finals tiebreak.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextFormField), 'Venue closing');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('End & Resolve'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(sessionRepository.endedReason, 'Venue closing');
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Ended Early'), findsNothing);
   });
 
   testWidgets(
