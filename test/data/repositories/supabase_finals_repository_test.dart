@@ -399,6 +399,7 @@ const _stateJson = <String, dynamic>{
 };
 
 const _approvedHostSafeMessages = <String>{
+  'This event uses tournament standings. Complete the event after the last round.',
   ..._atomicBulkStartHostSafeMessages,
   'At least 2 prize-eligible players are required for Finals.',
   'End active or paused tournament sessions before beginning Finals.',

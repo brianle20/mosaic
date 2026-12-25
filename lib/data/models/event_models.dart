@@ -124,6 +124,7 @@ class EventRecord {
     required this.coverChargeCents,
     required this.defaultRulesetId,
     required this.prevailingWind,
+    this.finalsEnabled,
     this.currentScoringPhase = EventScoringPhase.tournament,
     this.seatingMode = EventSeatingMode.random,
     this.description,
@@ -160,6 +161,7 @@ class EventRecord {
       prevailingWind: _prevailingWindFromJson(
         _requiredString(json, 'prevailing_wind'),
       ),
+      finalsEnabled: json['finals_enabled'] as bool?,
       currentScoringPhase: _eventScoringPhaseFromJson(
         _stringOrDefault(
           json,
@@ -192,6 +194,7 @@ class EventRecord {
   final int coverChargeCents;
   final String defaultRulesetId;
   final PrevailingWind prevailingWind;
+  final bool? finalsEnabled;
   final EventScoringPhase currentScoringPhase;
   final EventSeatingMode seatingMode;
   final int rowVersion;
@@ -218,6 +221,7 @@ class EventRecord {
       'cover_charge_cents': coverChargeCents,
       'default_ruleset_id': defaultRulesetId,
       'prevailing_wind': prevailingWind.name,
+      'finals_enabled': finalsEnabled,
       'current_scoring_phase': eventScoringPhaseToJson(currentScoringPhase),
       'seating_mode': seatingMode.name,
       'row_version': rowVersion,

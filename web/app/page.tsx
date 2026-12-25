@@ -5,7 +5,7 @@ import { SalesEmailLink } from "../components/SalesEmailLink";
 export const metadata: Metadata = {
   title: "Mosaic | Mahjong event software",
   description:
-    "Host polished mahjong events with check-in, seating, scoring, standings, finals, and prizes in one calm tool.",
+    "Host polished mahjong events with check-in, seating, scoring, standings, and prizes in one calm tool.",
   alternates: {
     canonical: "/",
   },
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Mosaic | Mahjong event software",
     description:
-      "Host polished mahjong events with check-in, seating, scoring, standings, finals, and prizes in one calm tool.",
+      "Host polished mahjong events with check-in, seating, scoring, standings, and prizes in one calm tool.",
     url: "/",
     siteName: "Mosaic",
     type: "website",
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: "Mosaic | Mahjong event software",
     description:
-      "Host polished mahjong events with check-in, seating, scoring, standings, finals, and prizes in one calm tool.",
+      "Host polished mahjong events with check-in, seating, scoring, standings, and prizes in one calm tool.",
     images: ["/mosaic-app-icon.png"],
   },
 };
@@ -55,7 +55,7 @@ const benefits = [
     copy: "Share standings as the room plays.",
   },
   {
-    title: "Finals and prizes",
+    title: "Results and prizes",
     copy: "Close the event with clear results.",
   },
 ];
@@ -75,7 +75,7 @@ export default function LandingPage() {
             <p className="landing-eyebrow">Mahjong event software</p>
             <h1 id="landing-title">Host polished mahjong events.</h1>
             <p className="landing-copy">
-              Check-in, seating, scoring, standings, finals, and prizes in one calm tool.
+              Check-in, seating, scoring, standings, and prizes in one calm tool.
             </p>
             <div className="landing-actions">
               <SalesEmailLink className="landing-primary-link" location="hero">

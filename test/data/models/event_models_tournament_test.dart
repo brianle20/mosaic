@@ -2,6 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mosaic/data/models/event_models.dart';
 
 void main() {
+  test('cached event preserves its Finals policy including unknown', () {
+    for (final enabled in [true, false, null]) {
+      final json = _eventJson();
+      if (enabled != null) json['finals_enabled'] = enabled;
+      final event = EventRecord.fromJson(json);
+      expect(event.finalsEnabled, enabled);
+      expect(EventRecord.fromJson(event.toJson()).finalsEnabled, enabled);
+    }
+  });
+
   group('EventRecord slugs', () {
     test('round-trips the permanent public slug', () {
       final event = EventRecord.fromJson(

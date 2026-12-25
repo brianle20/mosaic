@@ -15,12 +15,14 @@ class BonusRoundScreen extends StatefulWidget {
   const BonusRoundScreen({
     super.key,
     required this.eventId,
+    this.finalsEnabled,
     required this.finalsRepository,
     required this.tableRepository,
     required this.nfcService,
   });
 
   final String eventId;
+  final bool? finalsEnabled;
   final FinalsRepository finalsRepository;
   final TableRepository tableRepository;
   final NfcService nfcService;
@@ -40,9 +42,8 @@ class _BonusRoundScreenState extends State<BonusRoundScreen> {
     _controller = BonusRoundController(
       finalsRepository: widget.finalsRepository,
       tableRepository: widget.tableRepository,
-    )
-      ..addListener(_handleUpdate)
-      ..load(widget.eventId);
+    )..addListener(_handleUpdate);
+    if (widget.finalsEnabled == true) _controller.load(widget.eventId);
   }
 
   @override
@@ -163,6 +164,15 @@ class _BonusRoundScreenState extends State<BonusRoundScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.finalsEnabled != true) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Tournament')),
+        body: Center(
+            child: Text(widget.finalsEnabled == false
+                ? 'This event uses tournament standings.'
+                : 'Refresh the event before starting Finals.')),
+      );
+    }
     final setup = _controller.setup;
     final actionError = _scanError ?? _controller.actionError;
     return ReconnectRefreshListener(

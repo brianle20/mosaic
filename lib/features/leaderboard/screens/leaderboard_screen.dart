@@ -12,11 +12,13 @@ class LeaderboardScreen extends StatefulWidget {
     super.key,
     required this.eventId,
     required this.leaderboardRepository,
+    this.finalsEnabled,
     this.sessionRepository,
     this.seatingRepository,
   });
 
   final String eventId;
+  final bool? finalsEnabled;
   final LeaderboardRepository leaderboardRepository;
   final SessionRepository? sessionRepository;
   final SeatingRepository? seatingRepository;
@@ -35,8 +37,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     _selectedTab = _LeaderboardTab.tournament;
     _controller = LeaderboardController(
       leaderboardRepository: widget.leaderboardRepository,
-      sessionRepository: widget.sessionRepository,
-      seatingRepository: widget.seatingRepository,
+      sessionRepository:
+          widget.finalsEnabled == false ? null : widget.sessionRepository,
+      seatingRepository:
+          widget.finalsEnabled == false ? null : widget.seatingRepository,
     )
       ..addListener(_handleUpdate)
       ..load(widget.eventId);
@@ -70,28 +74,29 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         appBar: AppBar(title: const Text('Leaderboard')),
         body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<_LeaderboardTab>(
-                  selected: {_selectedTab},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (selection) =>
-                      _selectTab(selection.single),
-                  segments: const [
-                    ButtonSegment(
-                      value: _LeaderboardTab.tournament,
-                      label: Text('Tournament'),
-                    ),
-                    ButtonSegment(
-                      value: _LeaderboardTab.finals,
-                      label: Text('Finals'),
-                    ),
-                  ],
+            if (widget.finalsEnabled != false)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<_LeaderboardTab>(
+                    selected: {_selectedTab},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (selection) =>
+                        _selectTab(selection.single),
+                    segments: const [
+                      ButtonSegment(
+                        value: _LeaderboardTab.tournament,
+                        label: Text('Tournament'),
+                      ),
+                      ButtonSegment(
+                        value: _LeaderboardTab.finals,
+                        label: Text('Finals'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
             Expanded(
               child: switch (_selectedTab) {
                 _LeaderboardTab.tournament => _TournamentLeaderboardBody(

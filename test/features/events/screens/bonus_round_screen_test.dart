@@ -8,6 +8,15 @@ import 'package:mosaic/features/events/screens/bonus_round_screen.dart';
 import 'package:mosaic/services/nfc/nfc_service.dart';
 
 void main() {
+  testWidgets('direct navigation cannot set up disabled Finals',
+      (tester) async {
+    await _pumpSetup(tester,
+        finalsEnabled: false,
+        preview: _preview(count: 4, format: FinalsFormat.championsOnly));
+    expect(find.text('Begin Finals'), findsNothing);
+    expect(find.text('This event uses tournament standings.'), findsOneWidget);
+  });
+
   testWidgets('six-player setup shows reserved slots and two advancers',
       (tester) async {
     await _pumpSetup(
@@ -305,6 +314,7 @@ void main() {
 
 Future<void> _pumpSetup(
   WidgetTester tester, {
+  bool finalsEnabled = true,
   FinalsSetupPreview? preview,
   _FinalsRepository? repository,
   List<EventTableRecord>? tables,
@@ -313,6 +323,7 @@ Future<void> _pumpSetup(
   await tester.pumpWidget(
     MaterialApp(
       home: BonusRoundScreen(
+        finalsEnabled: finalsEnabled,
         eventId: 'evt_01',
         finalsRepository: repository ?? _FinalsRepository(preview!),
         tableRepository: _TableRepository(
@@ -358,6 +369,7 @@ class _LauncherState extends State<_Launcher> {
                       await Navigator.of(navigatorContext).push<FinalsState>(
                     MaterialPageRoute(
                       builder: (_) => BonusRoundScreen(
+                        finalsEnabled: true,
                         eventId: 'evt_01',
                         finalsRepository: widget.finalsRepository,
                         tableRepository: widget.tableRepository,

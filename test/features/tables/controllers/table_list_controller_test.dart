@@ -394,6 +394,38 @@ FinalsState _sqlShapedRecoveryState() => FinalsState.fromJson(const {
     });
 
 void main() {
+  test('late Finals response cannot replace another event', () async {
+    final state = _sqlShapedRecoveryState();
+    final repository = _FakeFinalsRepository(state)
+      ..actionCompleter = Completer<FinalsState>();
+    final controller = _finalsController(repository);
+    await controller.load('evt_01');
+    final pending = controller.executeFinalsAction(state.primaryAction!);
+    final other = _finalsState();
+    repository.state = other;
+    await controller.load('evt_02');
+    repository.actionCompleter!.complete(state);
+    await pending;
+    expect(controller.finalsState, same(other));
+    controller.dispose();
+  });
+
+  test('disabled format ignores stale bonus phase', () async {
+    final finals = _FakeFinalsRepository(_sqlShapedRecoveryState());
+    final controller = TableListController(
+      tableRepository: _FakeTableRepository(cachedTables: const []),
+      sessionRepository: _FakeSessionRepository(cachedSessions: const []),
+      guestRepository: _FakeGuestRepository(const []),
+      finalsRepository: finals,
+      scoringPhase: EventScoringPhase.bonus,
+      finalsEnabled: false,
+    );
+    await controller.load('evt_01');
+    expect(controller.effectiveScoringPhase, EventScoringPhase.tournament);
+    expect(finals.loadCount, 0);
+    controller.dispose();
+  });
+
   group('authoritative Finals orchestration', () {
     test('SQL-shaped recovery action dispatches from Tables without inference',
         () async {

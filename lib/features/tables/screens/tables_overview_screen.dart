@@ -21,6 +21,8 @@ class TablesOverviewScreen extends StatefulWidget {
   const TablesOverviewScreen({
     super.key,
     required this.eventId,
+    this.finalsEnabled,
+    this.onCompleteEvent,
     required this.eventTitle,
     required this.scoringOpen,
     this.scoringPhase = EventScoringPhase.tournament,
@@ -35,6 +37,8 @@ class TablesOverviewScreen extends StatefulWidget {
   });
 
   final String eventId;
+  final bool? finalsEnabled;
+  final Future<void> Function(BuildContext)? onCompleteEvent;
   final String eventTitle;
   final bool scoringOpen;
   final EventScoringPhase scoringPhase;
@@ -70,6 +74,7 @@ class _TablesOverviewScreenState extends State<TablesOverviewScreen> {
       finalsRepository: widget.finalsRepository,
       seatingRepository: widget.seatingRepository,
       scoringPhase: widget.scoringPhase,
+      finalsEnabled: widget.finalsEnabled,
       now: widget.now,
     )
       ..addListener(_handleUpdate)
@@ -158,6 +163,8 @@ class _TablesOverviewScreenState extends State<TablesOverviewScreen> {
         arguments: SeatingAssignmentsArgs(
           eventId: widget.eventId,
           eventTitle: widget.eventTitle,
+          finalsEnabled: widget.finalsEnabled,
+          onCompleteEvent: widget.onCompleteEvent,
           initialAssignments: assignments,
         ),
       );
@@ -169,10 +176,26 @@ class _TablesOverviewScreenState extends State<TablesOverviewScreen> {
     await _controller.startAllTables(widget.eventId);
   }
 
+  bool _closing = false;
+
+  Future<void> _completeEvent() async {
+    if (_closing) return;
+    setState(() => _closing = true);
+    try {
+      await widget.onCompleteEvent?.call(context);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        await _controller.load(widget.eventId, silent: true);
+      }
+    } finally {
+      if (mounted) setState(() => _closing = false);
+    }
+  }
+
   Future<void> _openBonusRound() async {
     await Navigator.of(context).pushNamed(
       AppRouter.bonusRoundRoute,
-      arguments: BonusRoundArgs(eventId: widget.eventId),
+      arguments: BonusRoundArgs(
+          eventId: widget.eventId, finalsEnabled: widget.finalsEnabled),
     );
     await _controller.load(widget.eventId);
   }
@@ -799,22 +822,34 @@ class _TablesOverviewScreenState extends State<TablesOverviewScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed:
-                    _controller.isStartingNextRound ? null : _startNextRound,
+                onPressed: _controller.isStartingNextRound || _closing
+                    ? null
+                    : _startNextRound,
                 icon: const Icon(Icons.skip_next),
                 label: const Text('Start Next Round'),
               ),
             ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed:
-                    _controller.isStartingNextRound ? null : _openBonusRound,
-                icon: const Icon(Icons.emoji_events),
-                label: const Text('Begin Finals'),
+            if (widget.finalsEnabled == true ||
+                (widget.finalsEnabled == false &&
+                    widget.onCompleteEvent != null)) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _controller.isStartingNextRound || _closing
+                      ? null
+                      : widget.finalsEnabled == true
+                          ? _openBonusRound
+                          : _completeEvent,
+                  icon: Icon(widget.finalsEnabled == true
+                      ? Icons.emoji_events
+                      : Icons.check_circle_outline),
+                  label: Text(widget.finalsEnabled == true
+                      ? 'Begin Finals'
+                      : 'Complete Event'),
+                ),
               ),
-            ),
+            ],
           ] else if (!widget.readOnly &&
               widget.canManageTables &&
               widget.scoringOpen &&

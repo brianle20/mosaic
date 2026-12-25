@@ -1950,6 +1950,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: TablesOverviewScreen(
+          finalsEnabled: true,
           eventId: 'evt_01',
           eventTitle: 'Friday Night Mahjong',
           scoringOpen: true,
@@ -2001,6 +2002,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: TablesOverviewScreen(
+          finalsEnabled: false,
+          onCompleteEvent: (_) async {},
           eventId: 'evt_01',
           eventTitle: 'Friday Night Mahjong',
           scoringOpen: true,
@@ -2038,7 +2041,8 @@ void main() {
     expect(find.text('Complete'), findsAtLeastNWidgets(1));
     expect(find.text('2 / 2 tables complete'), findsOneWidget);
     expect(find.text('Start Next Round'), findsOneWidget);
-    expect(find.text('Begin Finals'), findsOneWidget);
+    expect(find.text('Begin Finals'), findsNothing);
+    expect(find.text('Complete Event'), findsOneWidget);
     expect(find.text('Pause All Timers'), findsNothing);
     expect(find.text('Resume All Timers'), findsNothing);
     expect(find.text('Table 1'), findsOneWidget);

@@ -65,6 +65,7 @@ begin
   );
 
   insert into public.events (
+    finals_enabled,
     id,
     owner_user_id,
     title,
@@ -76,6 +77,7 @@ begin
     current_scoring_phase
   )
   values (
+    true,
     target_event_id,
     host_user_id,
     'Finals Fixture Event ' || scenario_value,

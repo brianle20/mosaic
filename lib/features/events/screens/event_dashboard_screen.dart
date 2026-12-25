@@ -136,6 +136,8 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
       AppRouter.tablesOverviewRoute,
       arguments: TablesOverviewArgs(
         eventId: event.id,
+        finalsEnabled: event.finalsEnabled,
+        onCompleteEvent: _completionAction(event),
         eventTitle: event.title,
         scoringOpen: event.scoringOpen,
         scoringPhase: scoringPhase ??
@@ -226,6 +228,7 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
       AppRouter.leaderboardRoute,
       arguments: LeaderboardArgs(
         eventId: event.id,
+        finalsEnabled: event.finalsEnabled,
       ),
     );
     await _reloadDashboardAfterReturn(event.id);
@@ -286,6 +289,8 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
       AppRouter.seatingAssignmentsRoute,
       arguments: SeatingAssignmentsArgs(
         eventId: event.id,
+        finalsEnabled: event.finalsEnabled,
+        onCompleteEvent: _completionAction(event),
         eventTitle: event.title,
       ),
     );
@@ -300,7 +305,8 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
 
     final startedFinals = await Navigator.of(context).pushNamed<FinalsState>(
       AppRouter.bonusRoundRoute,
-      arguments: BonusRoundArgs(eventId: event.id),
+      arguments:
+          BonusRoundArgs(eventId: event.id, finalsEnabled: event.finalsEnabled),
     );
     if (!mounted) return;
     if (startedFinals != null) {
@@ -408,6 +414,8 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
       AppRouter.seatingAssignmentsRoute,
       arguments: SeatingAssignmentsArgs(
         eventId: event.id,
+        finalsEnabled: event.finalsEnabled,
+        onCompleteEvent: _completionAction(event),
         eventTitle: event.title,
         initialAssignments: assignments,
       ),
@@ -431,11 +439,73 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
       AppRouter.seatingAssignmentsRoute,
       arguments: SeatingAssignmentsArgs(
         eventId: event.id,
+        finalsEnabled: event.finalsEnabled,
+        onCompleteEvent: _completionAction(event),
         eventTitle: event.title,
         initialAssignments: assignments,
       ),
     );
     await _reloadDashboardAfterReturn(event.id);
+  }
+
+  Future<void> Function(BuildContext)? _completionAction(EventRecord event) {
+    if (!_controller.canManageEvent ||
+        event.lifecycleStatus != EventLifecycleStatus.active ||
+        event.finalsEnabled != false) {
+      return null;
+    }
+    return _confirmCompleteEvent;
+  }
+
+  bool _confirmingCompletion = false;
+
+  Future<void> _confirmCompleteEvent(BuildContext source) async {
+    final event = _controller.event;
+    if (event == null ||
+        !_controller.canManageEvent ||
+        event.lifecycleStatus != EventLifecycleStatus.active ||
+        _controller.isSubmittingLifecycle ||
+        _confirmingCompletion) {
+      return;
+    }
+    _confirmingCompletion = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: source,
+        builder: (dialog) => AlertDialog(
+          title: Text('Complete ${event.title}?'),
+          content: const Text(
+              'Scoring will close. You can review prizes before finalizing.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Complete Event')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || _controller.event?.id != event.id) {
+        return;
+      }
+      await _controller.completeEvent();
+      if (!mounted) return;
+      if (_controller.lifecycleError case final message?) {
+        if (source.mounted && source != context) {
+          ScaffoldMessenger.of(source)
+              .showSnackBar(SnackBar(content: Text(message)));
+        }
+        _scrollToTop();
+      } else if (_controller.event?.lifecycleStatus ==
+          EventLifecycleStatus.completed) {
+        final dashboard = ModalRoute.of(context);
+        Navigator.of(context)
+            .popUntil((route) => route == dashboard || route.isFirst);
+      }
+    } finally {
+      _confirmingCompletion = false;
+    }
   }
 
   Future<void> _confirmDeleteEvent() async {
@@ -783,7 +853,7 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
                     FilledButton(
                       onPressed: _controller.isSubmittingLifecycle
                           ? null
-                          : () => _controller.completeEvent(),
+                          : () => _confirmCompleteEvent(context),
                       child: const Text('Complete Event'),
                     ),
                   if (_controller.canManageEvent &&
@@ -959,8 +1029,12 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
                   onStartNextRound: _startNextTournamentRound,
                   onGenerateRound: _startNextTournamentRound,
                   onBeginFinals: _openBonusRound,
-                  canBeginFinals: _controller.finalsState?.overallStatus ==
-                      FinalsOverallStatus.notStarted,
+                  onComplete: event.finalsEnabled == false
+                      ? () => _confirmCompleteEvent(context)
+                      : null,
+                  canBeginFinals: event.finalsEnabled == true &&
+                      _controller.finalsState?.overallStatus ==
+                          FinalsOverallStatus.notStarted,
                 )
               else
                 HeroActionButton(
@@ -1014,7 +1088,11 @@ class _EventDashboardScreenState extends State<EventDashboardScreen> {
                 onEdit: _openEditEvent,
                 onCopy: _confirmCopyEventForTesting,
                 onDelete: _confirmDeleteEvent,
-                onComplete: () => _controller.completeEvent(),
+                onComplete: showTournamentCommandCenter &&
+                        event.finalsEnabled == false &&
+                        _controller.tournamentRoundSummary.isComplete
+                    ? null
+                    : () => _confirmCompleteEvent(context),
                 onFinalize: () => _controller.finalizeEvent(),
                 onRevert: _confirmRevertToDraft,
                 onCancel: _confirmCancelEvent,
@@ -1136,6 +1214,7 @@ class _TournamentRoundCommandCenter extends StatelessWidget {
     required this.onGenerateRound,
     required this.onBeginFinals,
     required this.canBeginFinals,
+    required this.onComplete,
   });
 
   final EventScoringPhase scoringPhase;
@@ -1149,6 +1228,7 @@ class _TournamentRoundCommandCenter extends StatelessWidget {
   final VoidCallback onGenerateRound;
   final VoidCallback onBeginFinals;
   final bool canBeginFinals;
+  final VoidCallback? onComplete;
 
   @override
   Widget build(BuildContext context) {
@@ -1265,16 +1345,18 @@ class _TournamentRoundCommandCenter extends StatelessWidget {
             ),
           ],
           if (!isFinals &&
-              canBeginFinals &&
+              (canBeginFinals || onComplete != null) &&
               round != null &&
               summary.isComplete) ...[
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: isBusy ? null : onBeginFinals,
-                icon: const Icon(Icons.emoji_events),
-                label: const Text('Begin Finals'),
+                onPressed: isBusy ? null : onComplete ?? onBeginFinals,
+                icon: Icon(canBeginFinals
+                    ? Icons.emoji_events
+                    : Icons.check_circle_outline),
+                label: Text(canBeginFinals ? 'Begin Finals' : 'Complete Event'),
               ),
             ),
           ],
@@ -1817,7 +1899,7 @@ class _EventOptionsSection extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onCopy;
   final VoidCallback onDelete;
-  final VoidCallback onComplete;
+  final VoidCallback? onComplete;
   final VoidCallback onFinalize;
   final VoidCallback onRevert;
   final VoidCallback onCancel;
@@ -1888,10 +1970,11 @@ class _EventOptionsSection extends StatelessWidget {
               ),
             if (canManageEvent &&
                 lifecycleStatus == EventLifecycleStatus.active) ...[
-              UtilityActionButton(
-                label: 'Complete Event',
-                onPressed: isSubmitting ? null : onComplete,
-              ),
+              if (onComplete != null)
+                UtilityActionButton(
+                  label: 'Complete Event',
+                  onPressed: isSubmitting ? null : onComplete,
+                ),
               UtilityActionButton(
                 label: 'Revert to Draft',
                 onPressed: isSubmitting ? null : onRevert,

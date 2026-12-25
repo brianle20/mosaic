@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase/supabase.dart' show PostgrestException;
 import 'package:mosaic/core/routing/app_router.dart';
 import 'package:mosaic/data/offline/network_reachability.dart';
 import 'package:mosaic/data/offline/offline_recovery_scope.dart';
@@ -1178,6 +1179,7 @@ void main() {
     'prevailing_wind': 'east',
   });
   final activeEvent = EventRecord.fromJson(const {
+    'finals_enabled': true,
     'id': 'evt_01',
     'owner_user_id': 'usr_01',
     'title': 'Friday Night Mahjong',
@@ -1846,6 +1848,7 @@ void main() {
             final args = settings.arguments! as BonusRoundArgs;
             return MaterialPageRoute<FinalsState>(
               builder: (_) => BonusRoundScreen(
+                finalsEnabled: args.finalsEnabled,
                 eventId: args.eventId,
                 finalsRepository: const ThrowingFinalsRepository(),
                 tableRepository: _TableRepository(),
@@ -2716,6 +2719,72 @@ void main() {
           ?.initialAssignments,
       seatingRepository.generatedAssignments,
     );
+  });
+
+  testWidgets('tournament only offers closeout after a completed round',
+      (tester) async {
+    await _pumpDashboard(
+      tester,
+      event: EventRecord.fromJson(
+          {...activeEvent.toJson(), 'finals_enabled': false}),
+      seatingRepository: _SeatingRepository(
+        roundSummary:
+            _roundSummary(assignedTableCount: 2, completeTableCount: 2),
+      ),
+      finalsRepository: _FinalsRepository(
+          _finalsState(status: FinalsOverallStatus.notStarted)),
+    );
+    expect(find.text('Begin Finals'), findsNothing);
+    expect(find.text('Start Next Round'), findsOneWidget);
+    expect(
+        find.widgetWithText(OutlinedButton, 'Complete Event'), findsOneWidget);
+  });
+
+  testWidgets('Tables completion submits once and returns to dashboard',
+      (tester) async {
+    final event = EventRecord.fromJson(
+        {...activeEvent.toJson(), 'finals_enabled': false});
+    final result = Completer<EventRecord>();
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: EventDashboardScreen(
+        args: EventDashboardArgs(eventId: event.id),
+        eventRepository: _EventRepository(event, onComplete: (_) {
+          calls++;
+          return result.future;
+        }),
+        guestRepository: _GuestRepository(),
+        leaderboardRepository: _LeaderboardRepository(),
+      ),
+      onGenerateRoute: (settings) {
+        final args = settings.arguments! as TablesOverviewArgs;
+        expect(args.finalsEnabled, false);
+        return MaterialPageRoute<void>(
+            builder: (source) => Scaffold(
+                  body: FilledButton(
+                      onPressed: () => args.onCompleteEvent!(source),
+                      child: const Text('Close from Tables')),
+                ));
+      },
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tables'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Close from Tables'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Complete Event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Close from Tables'));
+    await tester.pump();
+    expect(calls, 1);
+    result.complete(EventRecord.fromJson({
+      ...event.toJson(),
+      'lifecycle_status': 'completed',
+      'scoring_open': false
+    }));
+    await tester.pumpAndSettle();
+    expect(find.text('Close from Tables'), findsNothing);
+    expect(find.text('Finalize Event'), findsWidgets);
   });
 
   testWidgets('active event shows Complete Event action', (tester) async {
@@ -4124,8 +4193,10 @@ void main() {
           eventRepository: _EventRepository(
             activeEvent,
             onComplete: (_) async {
-              throw StateError(
-                '1 active or paused session(s) must be ended before changing the event lifecycle.',
+              throw const PostgrestException(
+                code: 'P0001',
+                message:
+                    '2 active or paused session(s) must be ended before changing the event lifecycle.',
               );
             },
           ),
@@ -4140,10 +4211,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Complete Event'));
     await tester.pumpAndSettle();
+    expect(find.text('Complete Friday Night Mahjong?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Complete Event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Complete Event').last);
+    await tester.pumpAndSettle();
 
     expect(
-      find.text(
-          'End all active or paused sessions before changing the event phase.'),
+      find.text('End all active or paused tables before completing the event.'),
       findsOneWidget,
     );
   });

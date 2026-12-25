@@ -361,6 +361,8 @@ describe("public standings data mapping", () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(result.eventId).toBe("event-1");
     expect(result.eventSlug).toBe("fv-mahjong-1");
+    expect(result.bonusResults).toEqual([]);
+    expect(result.finalsLeaderboards).toEqual([]);
   });
 
   it("loads public standings from the cached snapshot before falling back to RPCs", async () => {

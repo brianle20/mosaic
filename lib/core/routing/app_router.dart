@@ -188,6 +188,8 @@ class AppRouter {
         return MaterialPageRoute<void>(
           builder: (_) => TablesOverviewScreen(
             eventId: args.eventId,
+            finalsEnabled: args.finalsEnabled,
+            onCompleteEvent: args.onCompleteEvent,
             eventTitle: args.eventTitle,
             scoringOpen: args.scoringOpen,
             scoringPhase: args.scoringPhase,
@@ -245,6 +247,7 @@ class AppRouter {
         return MaterialPageRoute<void>(
           builder: (_) => LeaderboardScreen(
             eventId: args.eventId,
+            finalsEnabled: args.finalsEnabled,
             leaderboardRepository: leaderboardRepository,
             sessionRepository: sessionRepository,
             seatingRepository: seatingRepository,
@@ -285,6 +288,7 @@ class AppRouter {
         return MaterialPageRoute<FinalsState>(
           builder: (_) => BonusRoundScreen(
             eventId: args.eventId,
+            finalsEnabled: args.finalsEnabled,
             finalsRepository: finalsRepository,
             tableRepository: tableRepository,
             nfcService: nfcService,
@@ -315,6 +319,8 @@ class AppRouter {
         return MaterialPageRoute<void>(
           builder: (_) => SeatingAssignmentScreen(
             eventId: args.eventId,
+            finalsEnabled: args.finalsEnabled,
+            onCompleteEvent: args.onCompleteEvent,
             eventTitle: args.eventTitle,
             seatingRepository: seatingRepository,
             guestRepository: guestRepository,
@@ -424,9 +430,11 @@ class HandEvidenceReviewArgs {
 class BonusRoundArgs {
   const BonusRoundArgs({
     required this.eventId,
+    this.finalsEnabled,
   });
 
   final String eventId;
+  final bool? finalsEnabled;
 }
 
 class GuestFormArgs {
@@ -478,6 +486,8 @@ class GuestDetailArgs {
 class TablesOverviewArgs {
   const TablesOverviewArgs({
     required this.eventId,
+    this.finalsEnabled,
+    this.onCompleteEvent,
     required this.eventTitle,
     required this.scoringOpen,
     this.scoringPhase = EventScoringPhase.tournament,
@@ -491,6 +501,8 @@ class TablesOverviewArgs {
   final EventScoringPhase scoringPhase;
   final bool readOnly;
   final bool canManageTables;
+  final bool? finalsEnabled;
+  final Future<void> Function(BuildContext)? onCompleteEvent;
 }
 
 class ActivityArgs {
@@ -530,6 +542,8 @@ class StartSessionArgs {
 class SeatingAssignmentsArgs {
   const SeatingAssignmentsArgs({
     required this.eventId,
+    this.finalsEnabled,
+    this.onCompleteEvent,
     required this.eventTitle,
     this.initialAssignments = const [],
     this.bonusTableRoleFilter,
@@ -541,6 +555,8 @@ class SeatingAssignmentsArgs {
   final List<SeatingAssignmentRecord> initialAssignments;
   final BonusTableRole? bonusTableRoleFilter;
   final bool showUnassignedGuests;
+  final bool? finalsEnabled;
+  final Future<void> Function(BuildContext)? onCompleteEvent;
 }
 
 class SessionDetailArgs {
@@ -558,9 +574,11 @@ class SessionDetailArgs {
 class LeaderboardArgs {
   const LeaderboardArgs({
     required this.eventId,
+    this.finalsEnabled,
   });
 
   final String eventId;
+  final bool? finalsEnabled;
 }
 
 class PrizePlanArgs {

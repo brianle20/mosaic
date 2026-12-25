@@ -16,6 +16,7 @@ import 'package:mosaic/data/models/table_scan_models.dart';
 import 'package:mosaic/data/models/tournament_round_models.dart';
 import 'package:mosaic/data/repositories/repository_interfaces.dart';
 import 'package:mosaic/features/events/models/bonus_round_results_summary.dart';
+import 'package:supabase/supabase.dart' show PostgrestException;
 
 const scoringPhaseLiveSessionBlockedMessage =
     'End active or paused sessions before changing scoring phase.';
@@ -146,6 +147,13 @@ class EventDashboardController extends ChangeNotifier {
       bonusRoundState?.suddenDeathStatus == 'completed';
 
   Future<void> load(String eventId, {bool silent = false}) async {
+    if (_loadedEventId != eventId) {
+      silent = false;
+      event = null;
+      finalsState = null;
+      finalsActionError = null;
+      _finalsActionFuture = null;
+    }
     _loadedEventId = eventId;
     final requestToken = _beginStateRequest(silent: silent);
     final cachedEvent = (await _eventRepository.readCachedEvents())
@@ -155,16 +163,19 @@ class EventDashboardController extends ChangeNotifier {
     final cachedTables = await _tableRepository?.readCachedTables(eventId);
     final cachedLeaderboard =
         await _leaderboardRepository?.readCachedLeaderboard(eventId);
-    final cachedLedger = await _sessionRepository?.readCachedEventHandLedger(
-      eventId,
-    );
+    final cachedLedger = cachedEvent?.finalsEnabled == false
+        ? null
+        : await _sessionRepository?.readCachedEventHandLedger(
+            eventId,
+          );
     final cachedPrizePlan = await _prizeRepository?.readCachedPrizePlan(
       eventId,
     );
     final cachedTournamentRoundSummary =
         await _readCachedTournamentRoundSummary(eventId);
-    final cachedFinalsRoundSummary =
-        await _readCachedFinalsRoundSummary(eventId);
+    final cachedFinalsRoundSummary = cachedEvent?.finalsEnabled == false
+        ? TournamentRoundSummary.empty()
+        : await _readCachedFinalsRoundSummary(eventId);
     if (!_isCurrentStateRequest(requestToken)) {
       return;
     }
@@ -273,7 +284,10 @@ class EventDashboardController extends ChangeNotifier {
       // Leaderboard is a dashboard shortcut only; keep event loading usable.
     }
 
-    final ledgerResult = await _loadBonusLedger(eventId);
+    final tournamentOnly = event?.finalsEnabled == false;
+    final ledgerResult = tournamentOnly
+        ? const _LoadResult<List<EventHandLedgerEntry>>.success([])
+        : await _loadBonusLedger(eventId);
     if (!_isCurrentStateRequest(requestToken)) {
       return;
     }
@@ -295,7 +309,9 @@ class EventDashboardController extends ChangeNotifier {
         currentScoringPhase == EventScoringPhase.tournament
             ? await _loadTournamentRoundSummary(eventId)
             : _LoadResult.failure(TournamentRoundSummary.empty());
-    final loadedFinalsRoundSummary = await _loadFinalsRoundSummary(eventId);
+    final loadedFinalsRoundSummary = tournamentOnly
+        ? _LoadResult.success(TournamentRoundSummary.empty())
+        : await _loadFinalsRoundSummary(eventId);
     if (!_isCurrentStateRequest(requestToken)) {
       return;
     }
@@ -321,7 +337,9 @@ class EventDashboardController extends ChangeNotifier {
       }
     }
 
-    final loadedBonusRoundState = await _loadBonusRoundState(eventId);
+    final loadedBonusRoundState = tournamentOnly
+        ? const _LoadResult<BonusRoundState?>.success(null)
+        : await _loadBonusRoundState(eventId);
     if (!_isCurrentStateRequest(requestToken)) {
       return;
     }
@@ -331,7 +349,10 @@ class EventDashboardController extends ChangeNotifier {
     }
 
     final finalsRepository = _finalsRepository;
-    if (finalsRepository != null) {
+    if (tournamentOnly) {
+      finalsState = null;
+      finalsActionError = null;
+    } else if (finalsRepository != null) {
       try {
         final loadedFinalsState =
             await finalsRepository.loadFinalsState(eventId);
@@ -390,6 +411,7 @@ class EventDashboardController extends ChangeNotifier {
     final finalsRepository = _finalsRepository;
     if (finalsRepository == null) return finalsState;
 
+    final actionEventId = _loadedEventId;
     finalsActionError = null;
     try {
       final updatedState = switch (action.kind) {
@@ -416,10 +438,12 @@ class EventDashboardController extends ChangeNotifier {
             ),
           ),
       };
+      if (_isDisposed || actionEventId != _loadedEventId) return null;
       finalsState = updatedState;
       await _refreshFinalsSupportingData();
       return updatedState;
     } catch (exception) {
+      if (_isDisposed || actionEventId != _loadedEventId) return null;
       finalsActionError = userFacingError(
         exception,
         fallback:
@@ -440,14 +464,17 @@ class EventDashboardController extends ChangeNotifier {
   Future<void> _refreshFinalsSupportingData() async {
     final eventId = _eventIdForFinalsAction();
     final loadedFinalsRoundSummary = await _loadFinalsRoundSummary(eventId);
+    if (_isDisposed || eventId != _loadedEventId) return;
     if (loadedFinalsRoundSummary.succeeded) {
       finalsRoundSummary = loadedFinalsRoundSummary.value;
     }
     final loadedBonusRoundState = await _loadBonusRoundState(eventId);
+    if (_isDisposed || eventId != _loadedEventId) return;
     if (loadedBonusRoundState.succeeded) {
       bonusRoundState = loadedBonusRoundState.value;
     }
     final ledgerResult = await _loadBonusLedger(eventId);
+    if (_isDisposed || eventId != _loadedEventId) return;
     if (ledgerResult.succeeded) {
       _bonusLedgerEntries = ledgerResult.value;
     }
@@ -865,13 +892,29 @@ class EventDashboardController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      event = await _eventRepository.completeEvent(currentEvent.id);
+      final completed = await _eventRepository.completeEvent(currentEvent.id);
+      if (!_isDisposed && _loadedEventId == currentEvent.id) event = completed;
     } catch (exception) {
-      lifecycleError = _formatLifecycleError(exception);
+      if (_isDisposed || _loadedEventId != currentEvent.id) return;
+      final message = exception is PostgrestException &&
+              exception.code == 'P0001' &&
+              RegExp(r'^\d+ active or paused session\(s\) must be ended before changing the event lifecycle\.$')
+                  .hasMatch(exception.message)
+          ? 'End all active or paused tables before completing the event.'
+          : _formatLifecycleError(exception);
+      try {
+        await load(currentEvent.id, silent: true);
+      } catch (refreshError) {
+        debugPrint(
+            'Event refresh after blocked completion failed: ${refreshError.runtimeType}');
+      }
+      if (!_isDisposed && _loadedEventId == currentEvent.id) {
+        lifecycleError = message;
+      }
+    } finally {
+      isSubmittingLifecycle = false;
+      if (!_isDisposed) notifyListeners();
     }
-
-    isSubmittingLifecycle = false;
-    notifyListeners();
   }
 
   Future<void> finalizeEvent() async {

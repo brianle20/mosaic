@@ -266,6 +266,18 @@ class _SeatingRepository implements SeatingRepository {
 }
 
 void main() {
+  testWidgets('tournament only hides the Finals selector', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: LeaderboardScreen(
+      eventId: 'evt_01',
+      finalsEnabled: false,
+      leaderboardRepository: _RecordingLeaderboardRepository(entries: const []),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Finals'), findsNothing);
+    expect(find.text('Tournament'), findsNothing);
+  });
+
   test('silent refresh preserves optional leaderboard reads when they fail',
       () async {
     final leaderboardRepository = _RecordingLeaderboardRepository(

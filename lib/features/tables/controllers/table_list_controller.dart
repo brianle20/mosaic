@@ -21,6 +21,7 @@ class TableListController extends ChangeNotifier {
     required GuestRepository guestRepository,
     FinalsRepository? finalsRepository,
     SeatingRepository? seatingRepository,
+    this.finalsEnabled,
     this.scoringPhase = EventScoringPhase.tournament,
     DateTime Function()? now,
   })  : _tableRepository = tableRepository,
@@ -35,6 +36,7 @@ class TableListController extends ChangeNotifier {
   final GuestRepository _guestRepository;
   final FinalsRepository? _finalsRepository;
   final SeatingRepository? _seatingRepository;
+  final bool? finalsEnabled;
   final EventScoringPhase scoringPhase;
   final DateTime Function() _now;
 
@@ -93,6 +95,12 @@ class TableListController extends ChangeNotifier {
   }
 
   Future<void> load(String eventId, {bool silent = false}) async {
+    if (_loadedEventId != eventId) {
+      finalsState = null;
+      finalsSummary = null;
+      finalsActionError = null;
+      _finalsActionFuture = null;
+    }
     _loadedEventId = eventId;
     final generation = ++_requestGeneration;
     final cachedTables = await _tableRepository.readCachedTables(eventId);
@@ -308,6 +316,7 @@ class TableListController extends ChangeNotifier {
     final finalsRepository = _finalsRepository;
     if (finalsRepository == null) return finalsState;
 
+    final actionEventId = _loadedEventId;
     finalsActionError = null;
     try {
       final updatedState = switch (action.kind) {
@@ -334,10 +343,12 @@ class TableListController extends ChangeNotifier {
             ),
           ),
       };
+      if (_isDisposed || actionEventId != _loadedEventId) return null;
       _setFinalsState(updatedState);
       await _refreshSessionsAfterFinalsAction();
       return updatedState;
     } catch (exception) {
+      if (_isDisposed || actionEventId != _loadedEventId) return null;
       finalsActionError = userFacingError(
         exception,
         fallback:
@@ -366,10 +377,13 @@ class TableListController extends ChangeNotifier {
     final eventId = _eventIdForFinalsAction();
     try {
       final sessions = await _sessionRepository.listSessions(eventId);
-      activeSessionsByTableId = _activeSessionsByTable(sessions);
+      if (_isDisposed || eventId != _loadedEventId) return;
+      final active = _activeSessionsByTable(sessions);
+      final details = await _loadDetails(active.values);
+      if (_isDisposed || eventId != _loadedEventId) return;
+      activeSessionsByTableId = active;
       sessionsByTableId = _sessionsByTable(sessions);
-      sessionDetailsBySessionId =
-          await _loadDetails(activeSessionsByTableId.values);
+      sessionDetailsBySessionId = details;
       _refreshCards();
     } catch (_) {
       // The returned Finals state remains authoritative and usable.
@@ -725,6 +739,7 @@ class TableListController extends ChangeNotifier {
   Future<List<SeatingAssignmentRecord>> _readCachedBonusAssignments(
     String eventId,
   ) async {
+    if (finalsEnabled == false) return const [];
     try {
       final assignments =
           await _seatingRepository?.readCachedAssignments(eventId) ?? const [];
@@ -738,6 +753,9 @@ class TableListController extends ChangeNotifier {
       _loadBonusAssignments(
     String eventId,
   ) async {
+    if (finalsEnabled == false) {
+      return const _RemoteLoadResult(value: [], succeeded: true);
+    }
     try {
       final assignments =
           await _seatingRepository?.loadAssignments(eventId) ?? const [];
@@ -784,6 +802,7 @@ class TableListController extends ChangeNotifier {
     required Iterable<TableSessionRecord> sessions,
     required List<SeatingAssignmentRecord> activeBonusAssignments,
   }) {
+    if (finalsEnabled == false) return EventScoringPhase.tournament;
     if (scoringPhase == EventScoringPhase.bonus ||
         activeBonusAssignments.isNotEmpty) {
       return EventScoringPhase.bonus;

@@ -4,7 +4,7 @@ Mosaic is mahjong event software built around a native Flutter host app, a
 Supabase backend, and a Next.js public web companion. It supports the event-day
 flow for clubs, pop-ups, leagues, and private Hong Kong mahjong tournaments:
 guest intake, check-in, seating, table sessions, hand scoring, live standings,
-finals, prizes, and event closeout.
+prizes, and event closeout.
 
 ## Product Surface
 
@@ -16,20 +16,21 @@ finals, prizes, and event closeout.
 - NFC table and guest identification with native UID reads and manual-entry
   override for development
 - Random/manual seating, tournament round orchestration, assigned table entry,
-  start-all-current-round sessions, and finals seating
+  and start-all-current-round sessions
 - Hong Kong scoring with wins, self-draws, washouts, false-win penalties, dealer
   rotation, round timers, hand corrections, voiding, and event hand ledger views
 - Offline-first session hand entry using SQLite mutation queues and background
   sync back to Supabase
-- Leaderboards, public standings snapshots, points timeline, finals leaderboards,
+- Leaderboards, public standings snapshots, points timeline,
   and public event slugs
-- Bonus/finals flows for Table of Champions, Table of Redemption, sudden death,
-  and play-in cases
+- Historical Finals standings and recovery for events that support Finals
 - Prize plan setup, award preview, locked awards, and event activity history
 
-Qualification scoring is deprecated for new events. Historical data remains
-readable, but current tournament operation is centered on the tournament and
-bonus scoring phases.
+New events and copies use cumulative tournament standings. After a round,
+choose Start Next Round or Complete Event. Completion closes scoring for
+prize review and finalization. Events created before the Finals retirement
+migration retain their original workflow and records. Qualification scoring
+remains deprecated.
 
 ## Repository Layout
 

@@ -8,7 +8,7 @@ describe("LandingPage", () => {
     expect(pageMetadata).toMatchObject({
       title: "Mosaic | Mahjong event software",
       description:
-        "Host polished mahjong events with check-in, seating, scoring, standings, finals, and prizes in one calm tool.",
+        "Host polished mahjong events with check-in, seating, scoring, standings, and prizes in one calm tool.",
       alternates: { canonical: "/" },
       keywords: [
         "mahjong event software",
@@ -19,7 +19,7 @@ describe("LandingPage", () => {
       openGraph: {
         title: "Mosaic | Mahjong event software",
         description:
-          "Host polished mahjong events with check-in, seating, scoring, standings, finals, and prizes in one calm tool.",
+          "Host polished mahjong events with check-in, seating, scoring, standings, and prizes in one calm tool.",
         url: "/",
         siteName: "Mosaic",
         type: "website",
@@ -37,7 +37,7 @@ describe("LandingPage", () => {
         card: "summary",
         title: "Mosaic | Mahjong event software",
         description:
-          "Host polished mahjong events with check-in, seating, scoring, standings, finals, and prizes in one calm tool.",
+          "Host polished mahjong events with check-in, seating, scoring, standings, and prizes in one calm tool.",
         images: ["/mosaic-app-icon.png"],
       },
     });
@@ -95,7 +95,7 @@ describe("LandingPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Check-in, seating, scoring, standings, finals, and prizes in one calm tool.",
+        "Check-in, seating, scoring, standings, and prizes in one calm tool.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Mahjong event software")).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("LandingPage", () => {
     expect(screen.getByText("Keep guests, tables, and rounds moving.")).toBeInTheDocument();
     expect(screen.getByText("Live leaderboards")).toBeInTheDocument();
     expect(screen.getByText("Share standings as the room plays.")).toBeInTheDocument();
-    expect(screen.getByText("Finals and prizes")).toBeInTheDocument();
+    expect(screen.getByText("Results and prizes")).toBeInTheDocument();
     expect(screen.getByText("Close the event with clear results.")).toBeInTheDocument();
     expect(screen.getByText("Interested in Mosaic?")).toBeInTheDocument();
 

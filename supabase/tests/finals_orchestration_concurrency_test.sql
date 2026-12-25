@@ -40,10 +40,10 @@ values (
 );
 
 insert into public.events (
-  id, owner_user_id, title, timezone, starts_at, lifecycle_status,
+  finals_enabled, id, owner_user_id, title, timezone, starts_at, lifecycle_status,
   checkin_open, scoring_open, current_scoring_phase
 ) values (
-  '10000000-0000-0000-0000-000000000002',
+  true, '10000000-0000-0000-0000-000000000002',
   '10000000-0000-0000-0000-000000000001',
   'Finals Concurrency Test', 'America/Los_Angeles', now(), 'active',
   true, true, 'tournament'
@@ -363,10 +363,17 @@ exception
 end;
 $$;
 
+-- An unassigned tournament table should wait for concurrent closeout
+-- before it even validates seating, then reject the closed event.
+insert into public.events(id, owner_user_id, title, timezone, starts_at, lifecycle_status, scoring_open)
+values ('10000000-0000-0000-0000-000000000040', '10000000-0000-0000-0000-000000000001',
+        'Tournament closeout', 'UTC', now(), 'active', true);
+insert into public.event_tables(id, event_id, label, display_order)
+values ('10000000-0000-0000-0000-000000000041', '10000000-0000-0000-0000-000000000040', 'Table 1', 1);
 commit;
 
 begin;
-select plan(9);
+select plan(11);
 
 select extensions.dblink_connect(
   'finals_score',
@@ -396,6 +403,29 @@ select extensions.dblink_connect(
     || ' application_name=finals_compatibility_lock_concurrency'
     || ' options=-cstatement_timeout=1500'
 );
+
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+set local request.jwt.claim.role = 'authenticated';
+select extensions.dblink_exec('finals_compat_lock', 'begin');
+select extensions.dblink_exec('finals_compat_lock', $$
+  set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+  set local request.jwt.claim.role = 'authenticated';
+  do $close$ begin
+    perform public.complete_event('10000000-0000-0000-0000-000000000040');
+  end $close$;
+$$);
+set local lock_timeout = '250ms';
+select throws_ok(
+  $$select public.start_assigned_table_session('10000000-0000-0000-0000-000000000041', null)$$,
+  '55P03', null, 'single table start waits for the closeout transaction');
+reset lock_timeout;
+select extensions.dblink_exec('finals_compat_lock', 'commit');
+select throws_ok(
+  $$select public.start_assigned_table_session('10000000-0000-0000-0000-000000000041', null)$$,
+  'P0001', 'Scoring is only available while the event is active.',
+  'a retry observes completed status');
+reset request.jwt.claim.sub;
+reset request.jwt.claim.role;
 
 select pg_advisory_lock(73111, 1);
 
@@ -628,6 +658,8 @@ select extensions.dblink_disconnect('finals_compat_lock');
 select * from finish();
 
 drop schema finals_concurrency_test cascade;
+delete from public.event_tables where id = '10000000-0000-0000-0000-000000000041';
+delete from public.events where id = '10000000-0000-0000-0000-000000000040';
 delete from public.table_sessions
 where event_id = '10000000-0000-0000-0000-000000000002';
 delete from public.event_bonus_rounds

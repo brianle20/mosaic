@@ -703,6 +703,29 @@ FinalsState _sqlShapedFinalsState({
 }
 
 void main() {
+  test('tournament-only refresh clears Finals actions and skips Finals reads',
+      () async {
+    final finals = _FakeFinalsRepository(_finalsState());
+    final controller = EventDashboardController(
+      eventRepository: _FakeEventRepository(
+        cachedEvents: [_dashboardEvent()],
+        eventLoader: (id) async => EventRecord.fromJson({
+          ..._dashboardEvent().toJson(),
+          'id': id,
+          'finals_enabled': id == 'evt_01',
+        }),
+      ),
+      guestRepository: _FakeGuestRepository(cachedGuests: const []),
+      finalsRepository: finals,
+    );
+    await controller.load('evt_01');
+    expect(controller.finalsState, isNotNull);
+    await controller.load('evt_02', silent: true);
+    expect(controller.finalsState, isNull);
+    expect(finals.loadCount, 1);
+    controller.dispose();
+  });
+
   group('authoritative Finals command state', () {
     test('loads the server primary action again after an app restart',
         () async {

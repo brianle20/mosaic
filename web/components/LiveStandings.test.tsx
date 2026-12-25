@@ -604,6 +604,27 @@ describe("LiveStandings", () => {
     vi.useRealTimers();
   });
 
+  it("omits Finals sections for tournament-only standings", () => {
+    render(
+      <LiveStandings
+        eventId="event-1"
+        eventSlug="fv-mahjong-1"
+        initialSnapshot={{
+          eventTitle: "Tournament",
+          leaderboard: [],
+          bonusResults: [],
+          finalsLeaderboards: [],
+          pointsTimeline: [],
+          updatedAt: "2026-07-23T12:00:00.000Z",
+        }}
+        supabaseClient={createSupabaseClient().client}
+        fetchStandings={vi.fn()}
+      />,
+    );
+    expect(screen.queryByLabelText("Finals results")).toBeNull();
+    expect(screen.queryByText("Finals Leaderboards")).toBeNull();
+  });
+
   it("renders finals leaderboards above tournament standings", () => {
     render(
       <LiveStandings
@@ -700,6 +721,7 @@ describe("LiveStandings", () => {
       />,
     );
 
+    expect(screen.queryByText("Finals Leaderboards")).toBeNull();
     const results = screen.getByLabelText("Finals results");
     const cards = results.querySelectorAll(".bonus-result");
     expect(cards).toHaveLength(1);

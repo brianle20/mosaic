@@ -15,6 +15,8 @@ class SeatingAssignmentScreen extends StatefulWidget {
   const SeatingAssignmentScreen({
     super.key,
     required this.eventId,
+    this.finalsEnabled,
+    this.onCompleteEvent,
     required this.eventTitle,
     required this.seatingRepository,
     required this.guestRepository,
@@ -25,6 +27,8 @@ class SeatingAssignmentScreen extends StatefulWidget {
   });
 
   final String eventId;
+  final bool? finalsEnabled;
+  final Future<void> Function(BuildContext)? onCompleteEvent;
   final String eventTitle;
   final SeatingRepository seatingRepository;
   final GuestRepository guestRepository;
@@ -124,6 +128,8 @@ class _SeatingAssignmentScreenState extends State<SeatingAssignmentScreen> {
       arguments: TablesOverviewArgs(
         eventId: widget.eventId,
         eventTitle: widget.eventTitle,
+        finalsEnabled: widget.finalsEnabled,
+        onCompleteEvent: widget.onCompleteEvent,
         scoringOpen: true,
         scoringPhase: _currentSeatingScoringPhase,
       ),
@@ -136,6 +142,8 @@ class _SeatingAssignmentScreenState extends State<SeatingAssignmentScreen> {
       arguments: TablesOverviewArgs(
         eventId: widget.eventId,
         eventTitle: widget.eventTitle,
+        finalsEnabled: widget.finalsEnabled,
+        onCompleteEvent: widget.onCompleteEvent,
         scoringOpen: true,
         scoringPhase: EventScoringPhase.bonus,
       ),
